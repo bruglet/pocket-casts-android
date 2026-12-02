@@ -101,6 +101,8 @@ class PocketCastsApplication :
 
     @Inject lateinit var playbackManager: PlaybackManager
 
+    @Inject lateinit var wearPhonePlayback: WearPhonePlayback
+
     @Inject lateinit var downloadStatusObserver: DownloadStatusObserver
 
     @Inject lateinit var notificationHelper: NotificationHelper
@@ -276,6 +278,7 @@ class PocketCastsApplication :
 
             withContext(Dispatchers.Default) {
                 playbackManager.setup()
+                wearPhonePlayback.start()
 
                 val isRestoreFromBackup = settings.isRestoreFromBackup()
                 // as this may be a different device clear the storage location on a restore
