@@ -187,7 +187,7 @@ private fun PhoneNowPlayingContent(
     }
     if (!state.connected) {
         PhonePlaybackError(
-            message = if (state.accessRequired) LR.string.wear_phone_playback_requires_plus else LR.string.wear_phone_playback_disconnected,
+            message = LR.string.wear_phone_playback_disconnected,
             retry = retry,
             modifier = modifier,
         )

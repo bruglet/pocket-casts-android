@@ -21,14 +21,14 @@ import kotlinx.coroutines.delay
 import au.com.shiftyjelly.pocketcasts.localization.R as LR
 
 const val AUTHENTICATION_SUB_GRAPH = "authentication_graph"
+internal const val LOGIN_WITH_PHONE_ROUTE = "login_with_phone"
+internal const val LOGIN_WITH_CODE_ROUTE = "login_with_code"
 
 private object AuthenticationNavRoutes {
     const val LOGIN_SCREEN = "login_screen"
     const val LOGIN_WITH_GOOGLE = "login_with_google"
     const val LOGIN_WITH_GOOGLE_LEGACY = "login_with_google_legacy"
-    const val LOGIN_WITH_PHONE = "login_with_phone"
     const val LOGIN_WITH_EMAIL = "login_with_email"
-    const val LOGIN_WITH_CODE = "login_with_code"
 }
 
 data class GoogleAccountData(
@@ -61,10 +61,10 @@ fun NavGraphBuilder.authenticationNavGraph(
                     navController.navigate(route)
                 },
                 onLoginWithPhoneClick = {
-                    navController.navigate(AuthenticationNavRoutes.LOGIN_WITH_PHONE)
+                    navController.navigate(LOGIN_WITH_PHONE_ROUTE)
                 },
                 onLoginWithCodeClick = {
-                    navController.navigate(AuthenticationNavRoutes.LOGIN_WITH_CODE)
+                    navController.navigate(LOGIN_WITH_CODE_ROUTE)
                 },
             )
         }
@@ -78,14 +78,14 @@ fun NavGraphBuilder.authenticationNavGraph(
         }
 
         composable(
-            route = AuthenticationNavRoutes.LOGIN_WITH_CODE,
+            route = LOGIN_WITH_CODE_ROUTE,
         ) {
-            // The activity navigates to the logging in screen once the signed in account is confirmed as Plus.
+            // The activity navigates to the logging in screen when the watch account is signed in.
             LoginWithCodeScreen()
         }
 
         composable(
-            route = AuthenticationNavRoutes.LOGIN_WITH_PHONE,
+            route = LOGIN_WITH_PHONE_ROUTE,
         ) {
             LaunchedEffect(Unit) { onSyncScreenVisible() }
             LoginWithPhoneScreen(

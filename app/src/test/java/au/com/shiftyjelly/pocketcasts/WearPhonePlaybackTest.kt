@@ -1,6 +1,8 @@
 package au.com.shiftyjelly.pocketcasts
 
 import au.com.shiftyjelly.pocketcasts.models.entity.PodcastEpisode
+import au.com.shiftyjelly.pocketcasts.models.entity.UserEpisode
+import au.com.shiftyjelly.pocketcasts.models.type.EpisodeDownloadStatus
 import au.com.shiftyjelly.pocketcasts.repositories.playback.PlaybackManager
 import au.com.shiftyjelly.pocketcasts.repositories.playback.PlaybackManager.LastChangeFrom
 import au.com.shiftyjelly.pocketcasts.repositories.playback.PlaybackState
@@ -30,6 +32,17 @@ class WearPhonePlaybackTest {
     private val playback = mock<PlaybackManager> {
         on { playbackStateFlow } doReturn states
         on { getCurrentEpisode() } doReturn episode
+    }
+
+    @Test
+    fun `phone playback only needs an entitlement for cloud-only files`() {
+        val file = UserEpisode(uuid = "file", publishedDate = Date(0))
+        val downloadedFile = file.copy(downloadStatus = EpisodeDownloadStatus.Downloaded)
+
+        assertTrue(episode.canPlayFromWear(canAccessCloudFiles = false))
+        assertTrue(downloadedFile.canPlayFromWear(canAccessCloudFiles = false))
+        assertFalse(file.canPlayFromWear(canAccessCloudFiles = false))
+        assertTrue(file.canPlayFromWear(canAccessCloudFiles = true))
     }
 
     @Test

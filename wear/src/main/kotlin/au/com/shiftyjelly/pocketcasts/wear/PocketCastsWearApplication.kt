@@ -8,6 +8,7 @@ import au.com.shiftyjelly.pocketcasts.analytics.AnalyticsController
 import au.com.shiftyjelly.pocketcasts.analytics.experiments.ExperimentProvider
 import au.com.shiftyjelly.pocketcasts.coroutines.di.ApplicationScope
 import au.com.shiftyjelly.pocketcasts.crashlogging.InitializeRemoteLogging
+import au.com.shiftyjelly.pocketcasts.models.type.SignInState
 import au.com.shiftyjelly.pocketcasts.preferences.Settings
 import au.com.shiftyjelly.pocketcasts.repositories.download.DownloadStatusObserver
 import au.com.shiftyjelly.pocketcasts.repositories.file.StorageOptions
@@ -19,6 +20,7 @@ import au.com.shiftyjelly.pocketcasts.repositories.playlist.DefaultPlaylistsInit
 import au.com.shiftyjelly.pocketcasts.repositories.podcast.EpisodeManager
 import au.com.shiftyjelly.pocketcasts.repositories.podcast.PodcastManager
 import au.com.shiftyjelly.pocketcasts.repositories.stats.PlaybackStatsSyncWorker
+import au.com.shiftyjelly.pocketcasts.repositories.sync.SyncManager
 import au.com.shiftyjelly.pocketcasts.repositories.user.UserManager
 import au.com.shiftyjelly.pocketcasts.shared.AppLifecycleObserver
 import au.com.shiftyjelly.pocketcasts.shared.DownloadStatisticsReporter
@@ -36,7 +38,10 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.rx2.asFlow
 import timber.log.Timber
 
 @HiltAndroidApp
@@ -61,6 +66,8 @@ class PocketCastsWearApplication :
     @Inject lateinit var settings: Settings
 
     @Inject lateinit var userManager: UserManager
+
+    @Inject lateinit var syncManager: SyncManager
 
     @Inject lateinit var defaultPlaylistsInitializer: DefaultPlaylistsInitializer
 
@@ -109,7 +116,7 @@ class PocketCastsWearApplication :
 
         notificationHelper.setupNotificationChannels()
         appLifecycleObserver.setup()
-        PlaybackServiceToggle.ensureCorrectServiceEnabled(application)
+        monitorWatchPlaybackEntitlement()
 
         // Apply migrations before the UI starts, so the app never reads pre-migration state.
         VersionMigrationsWorker.performMigrations(
@@ -148,6 +155,21 @@ class PocketCastsWearApplication :
             runStartupStep("playback stats scheduling") {
                 PlaybackStatsSyncWorker.scheduleOneTimeWork(application)
                 PlaybackStatsSyncWorker.schedulePeriodicWork(application)
+            }
+        }
+    }
+
+    private fun monitorWatchPlaybackEntitlement() {
+        // Keep system media controls and media browsers behind the same gate as the Watch source.
+        val initiallyAllowed = syncManager.isLoggedIn() &&
+            SignInState.SignedIn("", settings.cachedSubscription.value).isSignedInAsPlusOrPatron
+        PlaybackServiceToggle.ensureCorrectServiceEnabled(this, playbackAllowed = initiallyAllowed)
+        applicationScope.launch {
+            combine(syncManager.isLoggedInObservable.asFlow(), settings.cachedSubscription.flow) { signedIn, subscription ->
+                signedIn && SignInState.SignedIn("", subscription).isSignedInAsPlusOrPatron
+            }.distinctUntilChanged().collect { allowed ->
+                PlaybackServiceToggle.ensureCorrectServiceEnabled(this@PocketCastsWearApplication, playbackAllowed = allowed)
+                if (!allowed && playbackManager.isPlaying()) playbackManager.pauseSuspend()
             }
         }
     }

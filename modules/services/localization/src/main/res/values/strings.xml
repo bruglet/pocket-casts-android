@@ -2401,6 +2401,14 @@
 
     <!-- Wear OS phone playback -->
     <string name="wear_playback_source">Play Source</string>
+    <string name="wear_play_source_plus_only">Plus only</string>
+    <string name="wear_play_source_output">Podcasts will play from the speaker that the chosen device is connected to.</string>
+    <string name="wear_play_source_signed_out">Signed out</string>
+    <string name="wear_play_source_sign_in">Sign in or create an account on your phone.</string>
+    <string name="wear_play_source_refresh_account">Refresh Account</string>
+    <string name="wear_play_source_refresh_data">Refresh Data</string>
+    <string name="wear_play_source_refresh_info">If you have Pocket Casts Plus, refresh your account to enable Watch playback.</string>
+    <string name="wear_play_source_plus_info">Download directly to your watch and listen without your phone. You can find Pocket Casts Plus in the phone app or on the web.</string>
     <string name="wear_phone_library_load_failed">Couldn\'t load this list from the phone</string>
     <string name="wear_phone_episode_load_failed">Couldn\'t load episode details from the phone</string>
     <string name="wear_phone_library_no_podcasts">No subscribed podcasts on the phone</string>
@@ -2411,7 +2419,6 @@
     <string name="wear_phone_playback_phone">Phone</string>
     <string name="wear_phone_playback_watch">Watch</string>
     <string name="wear_phone_playback_disconnected">Phone playback unavailable</string>
-    <string name="wear_phone_playback_requires_plus">Plus or Patron required on phone</string>
     <string name="wear_phone_playback_command_failed">Phone could not complete the command</string>
 
     <!-- Watch sync status -->

@@ -12,11 +12,11 @@ On the iPhone, `WatchManager` resolves episode IDs through `DataManager`. It con
 
 ## Android milestone
 
-Play Source offers Phone and Watch. Open it just above Settings in either mode's menu. The title and the square P and round W badges follow the Apple Watch app. The source choice persists across app restarts. Changing sources opens the selected mode's menu and leaves the playback session on each device in place.
+Play Source offers Phone and Watch. Open it just above Settings in either mode's menu. The title, source badges, and green selected-source indicator follow the Apple Watch app. The indicator uses the original watchOS `now-playing-small` artwork. The source choice persists across app restarts. Changing sources opens the selected mode's menu and leaves the playback session on each device in place.
 
 Phone mode reuses the Wear player container, title display, playback controls, and Effects and Volume button row. The P badge fits beside the subtitle without adding a line. Phone mode skips the watch library refresh on app resume. Existing Watch mode background settings continue to apply.
 
-Both devices retain existing entitlement checks. The phone handler reads the cached Plus or Patron tier and local sign-in state. The protocol carries no account credentials or media. The device builds use the same application ID and debug signing key.
+Phone is available without an account and is selected by default on a new watch install. Watch playback requires an active Plus or Patron subscription on the watch. Play Source disables Watch when the account is ineligible and offers Refresh Account. Phone mode can use the phone’s local library. Cloud-only files still require an eligible phone account. Google Play services restricts the Data Layer to paired apps with matching application IDs and signing keys. Playback messages contain no credentials or media.
 
 ### Transport and state
 
@@ -26,13 +26,13 @@ The watch registers a callback while Phone mode is visible. It subscribes with a
 
 The watch keeps the snapshot in memory. It estimates progress locally and freezes progress after a disconnect. On reconnect it gets a new session and reads a new snapshot. A timeout triggers a snapshot request. The watch never repeats the timed-out command.
 
-The phone stores only the node and session IDs to recover after a process restart. It removes a session after a failed callback, unsubscribe, or entitlement loss. Normal position updates do not trigger network traffic. The phone continues to own audio playback, downloads, and the queue.
+The phone stores only the node and session IDs to recover after a process restart. It removes a session after a failed callback or unsubscribe. Normal position updates do not trigger network traffic. The phone continues to own audio playback, downloads, and the queue.
 
 ## Phone controls and library
 
 Phone and Watch use the same play, pause, and skip button row. They also share the effects controls and podcast background. Phone mode sends skip, speed, trim silence, volume boost, and media volume commands to the phone.
 
-The Phone library reads subscribed podcasts, Up Next, playlists, downloads, files, and Starred from the phone. Podcasts follow the phone’s library sort order. Both modes share podcast artwork, tint, episode rows, playlist covers, and the Files and Up Next empty screens. Phone file rows use the phone's artwork tint with the standard file artwork. Each podcast shows the unarchived episodes in the phone database in the podcast’s episode sort order. Swipe left from the menu to open Now Playing, then left again for Up Next. The menu reuses the Watch mode rows and Settings screen. Its top artwork chip opens Now Playing in both modes. Phone library pages use Wear's swipe-dismiss navigation, and tapping an episode opens its Episode Details page with the play control. Lists request one page at a time. The volume screen uses the watch player’s volume controls and opens Play Source from its device button. The phone checks the session and entitlement before it serves a page or applies a command.
+The Phone library reads subscribed podcasts, Up Next, playlists, downloads, files, and Starred from the phone. Podcasts follow the phone’s library sort order. Both modes share podcast artwork, tint, episode rows, playlist covers, and the Files and Up Next empty screens. Phone file rows use the phone's artwork tint with the standard file artwork. Each podcast shows the unarchived episodes in the phone database in the podcast’s episode sort order. Swipe left from the menu to open Now Playing, then left again for Up Next. The menu reuses the Watch mode rows and Settings screen. Its top artwork chip opens Now Playing in both modes. Phone library pages use Wear's swipe-dismiss navigation, and tapping an episode opens its Episode Details page with the play control. Lists request one page at a time. The volume screen uses the watch player’s volume controls and opens Play Source from its device button. The phone checks the session before it serves a page or applies a command.
 
 Phone mode uses the Wear loading wheels while connecting or waiting for library and episode data. Downloads and Starred share Watch mode's empty-list padding so their titles sit below the clock. The watch updates the Phone progress ring once per second while the player is visible. The progress updates use no spring animation. While the phone buffers, the play button shows the Wear indeterminate progress ring. The playback source control is in the volume screen.
 
@@ -54,13 +54,13 @@ Both debug APKs assembled and use the same package name and signing certificate.
 Both debug APKs installed and launched on emulators. A temporary UI test used sample playback data on the small round Wear emulator.
 The test checked both source choices, title visibility, and the play and pause controls.
 
-The emulator pairing bridge did not establish a Wear OS peer connection. The paired playback test still requires paired devices and an entitled Pocket Casts account.
+For the entitlement change, the round emulator verified signed-out startup in Phone mode, the disabled Watch source, and Refresh Account navigation. Local Free and Plus fixtures tested source switching and fallback. The Pixel 8 emulator passed signed-out subscribe, browse, play, and pause through the phone request handler with a local test episode. The probe called the handler directly. The emulators could not establish a Wear OS peer connection, so live Data Layer playback with the new entitlement policy still needs a paired-device test.
 
 A later small round emulator check used sample playback data to verify the shared Effects and Volume row, the menu shortcut back to Now Playing, and the Play Source badges. The playlist and file artwork metadata round-tripped in the protocol tests.
 
 The navigation check used a tinted sample episode to verify the player glow, the Phone menu shortcut to the current podcast, and the path from Podcasts through Episode Details. It also checked swipe-back, the Starred row, and the shared Files and Up Next empty screens.
 
-For an entitled production account on test hardware, assemble `:app:assembleDebugProd` and `:wear:assembleDebugProd`. Install the phone APK on the phone and the Wear APK on the paired watch. Sign in on both devices.
+Assemble `:app:assembleDebugProd` and `:wear:assembleDebugProd`. Install the phone APK on the phone and the Wear APK on the paired watch. Test Phone mode while signed out and with a free account. To test Watch mode, sign in on the watch with Plus or Patron.
 
 1. Load an episode on the phone. Pause it after playback begins.
 2. Open **Play Source** on the watch. Select **Phone**.

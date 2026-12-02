@@ -57,7 +57,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.rx2.asFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
@@ -95,12 +94,7 @@ class WearPhonePlayback @Inject constructor(
             val playbackChanges = playback.playbackStateFlow
                 .map { state -> state.toWearSnapshot() to state.lastChangeFrom }
                 .distinctUntilChanged { (previous, _), (current, reason) -> !current.hasWearChangeSince(previous, reason) }
-            combine(
-                playbackChanges,
-                sessions,
-                settings.cachedSubscription.flow,
-                syncManager.isLoggedInObservable.asFlow(),
-            ) { (snapshot, _), activeSessions, _, _ -> snapshot to activeSessions }
+            combine(playbackChanges, sessions) { (snapshot, _), activeSessions -> snapshot to activeSessions }
                 .conflate()
                 .collect { (snapshot, activeSessions) ->
                     if (activeSessions.isEmpty()) {
@@ -109,8 +103,7 @@ class WearPhonePlayback @Inject constructor(
                         return@collect
                     }
 
-                    val allowed = canControlPlayback()
-                    val recipients = if (!allowed || snapshot.revision != lastRevision) {
+                    val recipients = if (snapshot.revision != lastRevision) {
                         activeSessions
                     } else {
                         activeSessions.filter { (node, id) -> lastSessions[node] != id }
@@ -119,9 +112,7 @@ class WearPhonePlayback @Inject constructor(
                     lastRevision = snapshot.revision
 
                     for ((node, id) in recipients) {
-                        val result = if (allowed) Result.OK else Result.ACCESS_REQUIRED
-                        val acknowledged = sendUpdate(node, Reply(result, id, snapshot.takeIf { allowed }))
-                        if (!acknowledged || !allowed) {
+                        if (!sendUpdate(node, Reply(Result.OK, id, snapshot))) {
                             requests.withLock {
                                 if (sessions.value[node] == id) setSession(node, null)
                             }
@@ -157,7 +148,6 @@ class WearPhonePlayback @Inject constructor(
             if (sessions.value[node] == id) setSession(node, null)
             return Reply(Result.OK, id)
         }
-        if (!canControlPlayback()) return Reply(Result.ACCESS_REQUIRED, id)
 
         if (request.action == Action.SUBSCRIBE) {
             setSession(node, id)
@@ -183,11 +173,10 @@ class WearPhonePlayback @Inject constructor(
         if (request.action == Action.PLAY_EPISODE) {
             val current = playback.playbackStateFlow.first().toWearSnapshot()
             val episode = episodeManager.findEpisodeByUuid(episodeId) ?: return Reply(Result.EPISODE_CHANGED, id, current)
-            if (!episode.isDownloaded && playback.shouldWarnAboutPlayback(episodeId)) {
+            if (!episode.canPlayFromWear(canAccessCloudFiles()) || (!episode.isDownloaded && playback.shouldWarnAboutPlayback(episodeId))) {
                 return Reply(Result.PLAYBACK_UNAVAILABLE, id, current)
             }
             val (result, state) = playback.playEpisodeForWear(episode)
-            if (!canControlPlayback()) return Reply(Result.ACCESS_REQUIRED, id)
             return Reply(result, id, state.toWearSnapshot())
         }
         val current = playback.playbackStateFlow.first()
@@ -239,13 +228,11 @@ class WearPhonePlayback @Inject constructor(
             return Reply(result, id, (updated ?: current).toWearSnapshot())
         }
         val (result, state) = playback.applyWearPlaybackCommand(request.action, episodeId)
-        if (!canControlPlayback()) return Reply(Result.ACCESS_REQUIRED, id)
         return Reply(result, id, state.toWearSnapshot())
     }
 
     private suspend fun readShowNotes(node: String, request: PhonePlaybackProtocol.Request): Reply {
         val id = request.sessionId
-        if (!canControlPlayback()) return Reply(Result.ACCESS_REQUIRED, id)
         if (sessions.value[node] != id) return Reply(Result.INVALID_REQUEST, id)
         val episode = episodeManager.findEpisodeByUuid(requireNotNull(request.episodeId)) as? PodcastEpisode
             ?: return Reply(Result.OK, id)
@@ -253,7 +240,6 @@ class WearPhonePlayback @Inject constructor(
             showNotesManager.loadShowNotes(episode.podcastUuid, episode.uuid)
         } as? ShowNotesState.Loaded
         val text = (notes?.showNotes ?: episode.episodeDescription).parseAsHtml().toString().trim()
-        if (!canControlPlayback()) return Reply(Result.ACCESS_REQUIRED, id)
         if (sessions.value[node] != id) return Reply(Result.INVALID_REQUEST, id)
         return Reply(Result.OK, id, showNotes = text.take(4_000).ifBlank { null })
     }
@@ -261,6 +247,7 @@ class WearPhonePlayback @Inject constructor(
     private suspend fun handleEpisode(request: PhonePlaybackProtocol.Request, episodeId: String): Reply {
         val id = request.sessionId
         val episode = episodeManager.findEpisodeByUuid(episodeId) ?: return Reply(Result.EPISODE_CHANGED, id)
+        if (!episode.canPlayFromWear(canAccessCloudFiles())) return Reply(Result.INVALID_REQUEST, id)
         val source = SourceView.EPISODE_DETAILS
         val enable = request.value == 1
         when (request.action) {
@@ -309,7 +296,6 @@ class WearPhonePlayback @Inject constructor(
 
             else -> error("Unexpected episode action: ${request.action}")
         }
-        if (!canControlPlayback()) return Reply(Result.ACCESS_REQUIRED, id)
         val updated = if (request.action == Action.GET_EPISODE) {
             episode
         } else {
@@ -356,7 +342,12 @@ class WearPhonePlayback @Inject constructor(
 
             Library.DOWNLOADS -> episodeManager.findDownloadEpisodesFlow().first().asSequence().filterNot { it.isArchived }.map { it.toWearLibraryItem() }
 
-            Library.FILES -> userEpisodeManager.userEpisodesSortedFlow(settings.cloudSortOrder.value).first().asSequence().filterNot { it.isArchived }.map { it.toWearLibraryItem() }
+            Library.FILES -> {
+                val canAccessCloudFiles = canAccessCloudFiles()
+                userEpisodeManager.userEpisodesSortedFlow(settings.cloudSortOrder.value).first().asSequence()
+                    .filter { !it.isArchived && it.canPlayFromWear(canAccessCloudFiles) }
+                    .map { it.toWearLibraryItem() }
+            }
 
             Library.STARRED -> episodeManager.findStarredEpisodesFlow().first().asSequence().filterNot { it.isArchived }.map { it.toWearLibraryItem() }
 
@@ -373,7 +364,6 @@ class WearPhonePlayback @Inject constructor(
                 playlist?.episodes.orEmpty().asSequence().mapNotNull { it.toPodcastEpisode() }.filterNot { it.isArchived }.map { it.toWearLibraryItem() }
             }
         }
-        if (!canControlPlayback()) return Reply(Result.ACCESS_REQUIRED, id)
         val window = items.drop(request.offset).take(25).toList()
         val page = window.take(24).map { item ->
             val artwork = if (request.library == Library.PLAYLISTS) {
@@ -385,11 +375,10 @@ class WearPhonePlayback @Inject constructor(
             }
             item.copy(title = item.title.take(96), artworkPodcastIds = artwork)
         }
-        if (!canControlPlayback()) return Reply(Result.ACCESS_REQUIRED, id)
         return Reply(Result.OK, id, items = page, nextOffset = (request.offset + page.size).takeIf { window.size > page.size }, collection = collection)
     }
 
-    private fun canControlPlayback(): Boolean = syncManager.isLoggedIn() && SignInState.SignedIn("", settings.cachedSubscription.value).isSignedInAsPlusOrPatron
+    private fun canAccessCloudFiles(): Boolean = syncManager.isLoggedIn() && SignInState.SignedIn("", settings.cachedSubscription.value).isSignedInAsPlusOrPatron
 
     private fun setSession(node: String, id: String?) {
         sessions.value = if (id == null) sessions.value - node else sessions.value + (node to id)
@@ -433,6 +422,8 @@ private fun BaseEpisode.toWearEpisodeDetails() = EpisodeDetails(
 )
 
 private fun Podcast.toWearLibraryItem() = LibraryItem(uuid, title.take(384), tintColorForDarkBg, author.take(64))
+
+internal fun BaseEpisode.canPlayFromWear(canAccessCloudFiles: Boolean): Boolean = this !is UserEpisode || isDownloaded || canAccessCloudFiles
 
 private fun BaseEpisode.canRemoveWearDownload() = this is PodcastEpisode || (this is UserEpisode && isUploaded)
 

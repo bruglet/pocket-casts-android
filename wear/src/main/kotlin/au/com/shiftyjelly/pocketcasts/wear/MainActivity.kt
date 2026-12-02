@@ -8,19 +8,17 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -31,15 +29,13 @@ import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavHostState
-import androidx.wear.tooling.preview.devices.WearDevices
-import au.com.shiftyjelly.pocketcasts.models.type.SignInState
 import au.com.shiftyjelly.pocketcasts.wear.theme.WearAppTheme
 import au.com.shiftyjelly.pocketcasts.wear.ui.FilesScreen
 import au.com.shiftyjelly.pocketcasts.wear.ui.LoggingInScreen
-import au.com.shiftyjelly.pocketcasts.wear.ui.ScrollToTop
 import au.com.shiftyjelly.pocketcasts.wear.ui.WatchListScreen
 import au.com.shiftyjelly.pocketcasts.wear.ui.authentication.AUTHENTICATION_SUB_GRAPH
-import au.com.shiftyjelly.pocketcasts.wear.ui.authentication.RequirePlusScreen
+import au.com.shiftyjelly.pocketcasts.wear.ui.authentication.LOGIN_WITH_CODE_ROUTE
+import au.com.shiftyjelly.pocketcasts.wear.ui.authentication.LOGIN_WITH_PHONE_ROUTE
 import au.com.shiftyjelly.pocketcasts.wear.ui.authentication.WatchSyncState
 import au.com.shiftyjelly.pocketcasts.wear.ui.authentication.authenticationNavGraph
 import au.com.shiftyjelly.pocketcasts.wear.ui.component.NowPlayingPager
@@ -81,98 +77,107 @@ class MainActivity : ComponentActivity() {
             WearAppTheme {
                 val state by viewModel.state.collectAsState()
 
-                WearApp(
-                    signInState = state.signInState,
-                    showLoggingInScreen = state.showLoggingInScreen,
-                    syncState = state.syncState,
-                    isConnected = state.isConnected,
-                    playbackSource = playbackSource,
-                    onShowLoginScreen = viewModel::onSignInConfirmationActionHandled,
-                    onRetrySync = viewModel::retrySync,
-                    onSyncScreenVisible = viewModel::restartSyncIfNeeded,
-                    signOut = viewModel::signOut,
-                )
+                val selectedPhone by playbackSource.phoneMode.collectAsStateWithLifecycle()
+                val phoneMode = selectedPhone || !state.signInState.isSignedInAsPlusOrPatron
+
+                LaunchedEffect(selectedPhone, phoneMode) {
+                    if (phoneMode && !selectedPhone) playbackSource.selectPhoneMode(true)
+                }
+
+                if (phoneMode) {
+                    LifecycleStartEffect(playbackSource) {
+                        playbackSource.startObserving()
+                        onStopOrDispose { playbackSource.stopObserving() }
+                    }
+                }
+
+                // Each source owns its navigation stack. A revoked Watch entitlement also returns to the Phone menu.
+                key(phoneMode) {
+                    WearApp(
+                        state = state,
+                        phoneMode = phoneMode,
+                        playbackSource = playbackSource,
+                        onShowLoginScreen = viewModel::onSignInConfirmationActionHandled,
+                        onRetrySync = viewModel::retrySync,
+                        onSyncScreenVisible = viewModel::restartSyncIfNeeded,
+                        onRefreshAccount = viewModel::refreshAccount,
+                        onRefreshData = viewModel::refreshData,
+                    )
+                }
             }
         }
     }
 
     override fun onResume() {
         super.onResume()
-        if (!playbackSource.phoneMode.value) viewModel.refreshPodcasts()
+        if (!playbackSource.phoneMode.value && viewModel.state.value.signInState.isSignedInAsPlusOrPatron) {
+            viewModel.refreshPodcasts()
+        }
     }
 }
 
 @Composable
 private fun WearApp(
-    signInState: SignInState,
-    showLoggingInScreen: Boolean,
-    syncState: WatchSyncState,
-    isConnected: Boolean,
+    state: WearMainActivityViewModel.State,
+    phoneMode: Boolean,
+    playbackSource: PhonePlaybackViewModel,
     onShowLoginScreen: () -> Unit,
     onRetrySync: () -> Unit,
     onSyncScreenVisible: () -> Unit,
-    signOut: () -> Unit,
-    playbackSource: PhonePlaybackViewModel? = null,
+    onRefreshAccount: () -> Unit,
+    onRefreshData: () -> Unit,
 ) {
     val navController = rememberSwipeDismissableNavController()
     val swipeToDismissState = rememberSwipeToDismissBoxState()
     val navState = rememberSwipeDismissableNavHostState(swipeToDismissState)
+    val currentState = rememberUpdatedState(state)
+    val currentOnShowLoginScreen by rememberUpdatedState(onShowLoginScreen)
+    val currentSyncState = rememberUpdatedState(state.syncState)
+    val currentPhoneAccess = rememberUpdatedState(phoneMode)
 
-    if (showLoggingInScreen) {
-        navController.navigate(LoggingInScreen.ROUTE_WITH_DELAY)
-        onShowLoginScreen()
-    }
-
-    val userCanAccessWatch = signInState.isSignedInAsPlusOrPatron
-    val currentWatchAccess = rememberUpdatedState(userCanAccessWatch)
-    val usePhoneConnection = userCanAccessWatch && playbackSource?.phoneMode?.collectAsStateWithLifecycle()?.value == true
-    val currentPhoneAccess = rememberUpdatedState(usePhoneConnection)
-    if (usePhoneConnection) {
-        LifecycleStartEffect(playbackSource) {
-            playbackSource.startObserving()
-            onStopOrDispose { playbackSource.stopObserving() }
+    fun showLoginConfirmation(route: String) {
+        navController.navigate(route) {
+            popUpTo(AUTHENTICATION_SUB_GRAPH) { inclusive = true }
         }
     }
 
-    val waitingForSignIn = remember { mutableStateOf(false) }
-    if (!userCanAccessWatch) {
-        waitingForSignIn.value = true
+    LaunchedEffect(state.showLoggingInScreen) {
+        if (state.showLoggingInScreen) {
+            if (navController.currentDestination?.route == LOGIN_WITH_PHONE_ROUTE) {
+                showLoginConfirmation(LoggingInScreen.ROUTE_WITH_DELAY)
+            }
+            currentOnShowLoginScreen()
+        }
     }
 
-    // Wrap in a State so that composable destinations inside the NavHost can read the latest value even though the nav graph is cached.
-    val currentSyncState = rememberUpdatedState(syncState)
+    LaunchedEffect(state.signInState.isSignedIn) {
+        if (state.signInState.isSignedIn && navController.currentDestination?.route == LOGIN_WITH_CODE_ROUTE) {
+            showLoginConfirmation(LoggingInScreen.ROUTE)
+        }
+    }
 
-    val startDestination = if (userCanAccessWatch) WatchListScreen.ROUTE else RequirePlusScreen.ROUTE
+    val context = LocalContext.current
+    val refreshError = stringResource(LR.string.profile_refresh_failed)
+    LaunchedEffect(state.accountRefreshFailed) {
+        if (state.accountRefreshFailed) Toast.makeText(context, refreshError, Toast.LENGTH_SHORT).show()
+    }
 
     AppScaffold(
         timeText = {
-            TimeTextWithConnectivity(isConnected = isConnected || usePhoneConnection)
+            TimeTextWithConnectivity(isConnected = state.isConnected || phoneMode)
         },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             SwipeDismissableNavHost(
-                startDestination = startDestination,
+                startDestination = WatchListScreen.ROUTE,
                 navController = navController,
                 state = navState,
             ) {
-                composable(
-                    route = RequirePlusScreen.ROUTE,
-                ) {
-                    RequirePlusScreen(
-                        onContinueToLogin = { navController.navigate(AUTHENTICATION_SUB_GRAPH) },
-                    )
-                }
-
-                composable(
-                    route = WatchListScreen.ROUTE,
-                ) {
-                    if (!currentWatchAccess.value) return@composable
-                    checkNotNull(playbackSource)
-                    val phoneMode by playbackSource.phoneMode.collectAsStateWithLifecycle()
+                composable(WatchListScreen.ROUTE) {
                     val openSourcePicker = { navController.navigate(PlaybackSourceScreen.ROUTE) }
                     if (phoneMode) {
                         PhoneNowPlayingScreen(
-                            viewModel = playbackSource,
+                            viewModel = @Suppress("ktlint:compose:vm-forwarding-check") playbackSource,
                             openLibrary = { library, id -> navController.navigate(PhonePlaybackRoutes.library(library, id)) },
                             openEpisode = { navController.navigate(PhonePlaybackRoutes.episode(it)) },
                             openEffects = { navController.navigate(PhonePlaybackRoutes.EFFECTS) },
@@ -201,24 +206,31 @@ private fun WearApp(
                     }
                 }
 
-                if (playbackSource != null) phonePlaybackRoutes(navController, playbackSource, currentPhoneAccess)
+                phonePlaybackRoutes(navController, playbackSource, currentPhoneAccess)
 
                 composable(PlaybackSourceScreen.ROUTE) {
-                    if (!currentWatchAccess.value) return@composable
-                    checkNotNull(playbackSource)
-                    val phoneMode by playbackSource.phoneMode.collectAsStateWithLifecycle()
+                    val account = currentState.value
                     PlaybackSourceScreen(
                         phoneMode = phoneMode,
+                        signInState = account.signInState,
+                        accountRefreshing = account.accountRefreshing,
+                        dataRefreshState = account.dataRefreshState,
                         onSelect = { selectedPhone ->
                             if (selectedPhone == phoneMode) {
                                 navController.popBackStack()
-                            } else {
+                            } else if (selectedPhone || currentState.value.signInState.isSignedInAsPlusOrPatron) {
                                 playbackSource.selectPhoneMode(selectedPhone)
-                                navController.navigate(WatchListScreen.ROUTE) {
-                                    popUpTo(WatchListScreen.ROUTE) { inclusive = true }
-                                }
+                                if (!selectedPhone) onRefreshData()
                             }
                         },
+                        onRefreshAccount = {
+                            if (currentState.value.signInState.isSignedIn) {
+                                onRefreshAccount()
+                            } else {
+                                navController.navigate(LOGIN_WITH_PHONE_ROUTE)
+                            }
+                        },
+                        onRefreshData = onRefreshData,
                     )
                 }
 
@@ -381,13 +393,13 @@ private fun WearApp(
                 authenticationNavGraph(
                     navController = navController,
                     onEmailSignInSuccess = {
-                        navController.navigate(LoggingInScreen.ROUTE)
+                        showLoginConfirmation(LoggingInScreen.ROUTE)
                     },
                     googleSignInSuccessScreen = { googleAccount ->
                         LoggingInScreen(
                             avatarUrl = googleAccount.avatarUrl,
                             name = googleAccount.name,
-                            onClose = {},
+                            onClose = { navController.popBackStack(AUTHENTICATION_SUB_GRAPH, inclusive = true) },
                         )
                     },
                     syncState = currentSyncState,
@@ -395,64 +407,12 @@ private fun WearApp(
                     onSyncScreenVisible = onSyncScreenVisible,
                 )
 
-                loggingInScreens(
-                    onClose = {
-                        // Read the live graph because the captured startDestination is stale once sign in swaps the graph.
-                        val liveStartDestination = navController.graph.findStartDestination()
-                        val popped = navController.popBackStack(
-                            destinationId = liveStartDestination.id,
-                            inclusive = false,
-                        )
-                        if (popped && liveStartDestination.route == WatchListScreen.ROUTE) {
-                            ScrollToTop.initiate(navController)
-                        }
-                    },
-                )
+                loggingInScreens(onClose = { navController.popBackStack() })
 
                 composable(
                     route = EffectsScreen.ROUTE,
                 ) {
                     EffectsScreen()
-                }
-            }
-        }
-    }
-
-    when (signInState) {
-        is SignInState.SignedOut -> Unit
-
-        // Do nothing
-
-        is SignInState.SignedIn -> {
-            val subscription = signInState.subscription
-            val phoneLoginInProgress = syncState == WatchSyncState.Syncing || syncState == WatchSyncState.Success
-            when {
-                subscription == null && phoneLoginInProgress -> Unit
-
-                subscription == null -> {
-                    // This gets the user back to the start destination if they logged in as free. The
-                    // start destination should have been reset to the RequirePlusScreen already.
-                    signOut()
-                    val popped = navController.popBackStack(startDestination, inclusive = false)
-                    if (popped) {
-                        ScrollToTop.initiate(navController)
-                    }
-                    val email = if (signInState.email.length > 16) {
-                        buildString {
-                            append(signInState.email.substring(0, 6))
-                            append("…")
-                            append(signInState.email.takeLast(6))
-                        }
-                    } else {
-                        signInState.email
-                    }
-                    val message = stringResource(LR.string.log_in_free_account, email)
-                    Toast.makeText(LocalContext.current, message, Toast.LENGTH_LONG).show()
-                }
-
-                waitingForSignIn.value -> {
-                    navController.navigate(LoggingInScreen.ROUTE)
-                    waitingForSignIn.value = false
                 }
             }
         }
@@ -496,19 +456,4 @@ private fun NavGraphBuilder.loggingInScreens(
             withMinimumDelay = true,
         )
     }
-}
-
-@Preview(device = WearDevices.SMALL_ROUND, showSystemUi = true)
-@Composable
-private fun DefaultPreview() {
-    WearApp(
-        signInState = SignInState.SignedOut,
-        showLoggingInScreen = false,
-        syncState = WatchSyncState.Syncing,
-        isConnected = true,
-        onShowLoginScreen = {},
-        onRetrySync = {},
-        onSyncScreenVisible = {},
-        signOut = {},
-    )
 }

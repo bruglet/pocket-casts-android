@@ -108,7 +108,7 @@ internal fun PhoneEpisodeScreen(
             item {
                 ScreenHeaderChip(
                     when {
-                        playback.accessRequired -> LR.string.wear_phone_playback_requires_plus
+                        playback.accessRequired -> LR.string.wear_phone_playback_disconnected
                         !playback.connected -> LR.string.wear_phone_playback_disconnected
                         else -> checkNotNull(loadError)
                     },

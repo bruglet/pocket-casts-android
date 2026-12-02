@@ -3,13 +3,15 @@ package au.com.shiftyjelly.pocketcasts.wear
 import android.content.Context
 import au.com.shiftyjelly.pocketcasts.account.watchsync.WatchSync
 import au.com.shiftyjelly.pocketcasts.account.watchsync.WatchSyncAuthData
+import au.com.shiftyjelly.pocketcasts.models.to.RefreshState
 import au.com.shiftyjelly.pocketcasts.models.type.SignInState
 import au.com.shiftyjelly.pocketcasts.models.type.Subscription
 import au.com.shiftyjelly.pocketcasts.preferences.RefreshToken
 import au.com.shiftyjelly.pocketcasts.preferences.Settings
-import au.com.shiftyjelly.pocketcasts.repositories.playback.PlaybackManager
 import au.com.shiftyjelly.pocketcasts.repositories.podcast.PodcastManager
+import au.com.shiftyjelly.pocketcasts.repositories.subscription.SubscriptionManager
 import au.com.shiftyjelly.pocketcasts.repositories.sync.LoginResult
+import au.com.shiftyjelly.pocketcasts.repositories.sync.SyncManager
 import au.com.shiftyjelly.pocketcasts.repositories.user.UserManager
 import au.com.shiftyjelly.pocketcasts.servers.model.AuthResultModel
 import au.com.shiftyjelly.pocketcasts.servers.sync.LoginIdentity
@@ -28,6 +30,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -54,7 +57,10 @@ class WearMainActivityViewModelTest {
     val coroutineRule = MainCoroutineRule(StandardTestDispatcher())
 
     @Mock
-    private lateinit var playbackManager: PlaybackManager
+    private lateinit var syncManager: SyncManager
+
+    @Mock
+    private lateinit var subscriptionManager: SubscriptionManager
 
     @Mock
     private lateinit var podcastManager: PodcastManager
@@ -98,6 +104,7 @@ class WearMainActivityViewModelTest {
         whenever(userManager.getSignInState()).thenReturn(
             Flowable.just(SignInState.SignedOut),
         )
+        whenever(settings.refreshStateFlow).thenReturn(MutableStateFlow(RefreshState.Never))
         whenever(tokenBundleRepository.flow).thenReturn(flowOf(null))
         whenever(phoneConnectionMonitor.isPhoneConnected).thenReturn(phoneConnectedFlow)
         whenever(connectivityStateManager.isConnected).thenReturn(connectivityFlow)
@@ -163,7 +170,7 @@ class WearMainActivityViewModelTest {
     }
 
     @Test
-    fun `login success surfaces retry when subscription is not confirmed in time`() = runTest {
+    fun `login success surfaces retry when sign in is not confirmed in time`() = runTest {
         whenever(tokenBundleRepository.flow).thenReturn(flowOf(authData))
         whenever(watchSync.processAuthDataChange(anyOrNull(), any(), any())).thenAnswer { invocation ->
             invocation.getArgument<(LoginResult) -> Unit>(1)(LoginResult.Success(mock<AuthResultModel>()))
@@ -177,6 +184,42 @@ class WearMainActivityViewModelTest {
         val state = viewModel.state.value
         assertEquals(WatchSyncState.Failed(WatchSyncError.LoginFailed(null)), state.syncState)
         assertEquals(false, state.showLoggingInScreen)
+    }
+
+    @Test
+    fun `a free account can sign in without unlocking Watch playback`() = runTest {
+        val freeAccount = SignInState.SignedIn("free@example.test", subscription = null)
+        whenever(userManager.getSignInState()).thenReturn(Flowable.just(freeAccount))
+        whenever(tokenBundleRepository.flow).thenReturn(flowOf(authData))
+        whenever(watchSync.processAuthDataChange(anyOrNull(), any(), any())).thenAnswer { invocation ->
+            invocation.getArgument<(LoginResult) -> Unit>(1)(LoginResult.Success(mock<AuthResultModel>()))
+            Unit
+        }
+
+        viewModel = createViewModel()
+        viewModel.restartSyncIfNeeded()
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(freeAccount, viewModel.state.value.signInState)
+        assertEquals(WatchSyncState.Success, viewModel.state.value.syncState)
+        assertFalse(viewModel.state.value.signInState.isSignedInAsPlusOrPatron)
+    }
+
+    @Test
+    fun `refresh account checks the subscription without signing out`() = runTest {
+        val freeAccount = SignInState.SignedIn("free@example.test", subscription = null)
+        whenever(userManager.getSignInState()).thenReturn(Flowable.just(freeAccount))
+        whenever(subscriptionManager.fetchFreshSubscriptionResult()).thenReturn(Result.success(null))
+        viewModel = createViewModel()
+        testScheduler.advanceUntilIdle()
+
+        viewModel.refreshAccount()
+        testScheduler.advanceUntilIdle()
+
+        verify(subscriptionManager).fetchFreshSubscriptionResult()
+        assertEquals(freeAccount, viewModel.state.value.signInState)
+        assertFalse(viewModel.state.value.accountRefreshing)
+        assertFalse(viewModel.state.value.accountRefreshFailed)
     }
 
     @Test
@@ -282,16 +325,6 @@ class WearMainActivityViewModelTest {
     }
 
     @Test
-    fun `signOut delegates to UserManager`() = runTest {
-        viewModel = createViewModel()
-        testScheduler.advanceUntilIdle()
-
-        viewModel.signOut()
-
-        verify(userManager).signOut(playbackManager, wasInitiatedByUser = false)
-    }
-
-    @Test
     fun `shows phone not connected warning when no phone is reachable`() = runTest {
         phoneConnectedFlow.value = false
 
@@ -339,7 +372,6 @@ class WearMainActivityViewModelTest {
     }
 
     private fun createViewModel() = WearMainActivityViewModel(
-        playbackManager = playbackManager,
         podcastManager = podcastManager,
         userManager = userManager,
         settings = settings,
@@ -348,5 +380,7 @@ class WearMainActivityViewModelTest {
         watchSync = watchSync,
         phoneConnectionMonitor = phoneConnectionMonitor,
         connectivityStateManager = connectivityStateManager,
+        syncManager = syncManager,
+        subscriptionManager = subscriptionManager,
     )
 }

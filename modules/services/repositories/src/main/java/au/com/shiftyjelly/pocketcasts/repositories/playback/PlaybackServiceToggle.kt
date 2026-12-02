@@ -12,10 +12,11 @@ object PlaybackServiceToggle {
         context: Context,
         media3Services: List<String> = listOf(PlaybackService::class.java.name),
         legacyServices: List<String> = listOf(LegacyPlaybackService::class.java.name),
+        playbackAllowed: Boolean = true,
     ) {
         val useMedia3 = FeatureFlag.isEnabled(Feature.MEDIA3_SESSION)
-        media3Services.forEach { setComponentEnabled(context, it, useMedia3) }
-        legacyServices.forEach { setComponentEnabled(context, it, !useMedia3) }
+        media3Services.forEach { setComponentEnabled(context, it, playbackAllowed && useMedia3) }
+        legacyServices.forEach { setComponentEnabled(context, it, playbackAllowed && !useMedia3) }
     }
 
     private fun setComponentEnabled(context: Context, className: String, enabled: Boolean) {

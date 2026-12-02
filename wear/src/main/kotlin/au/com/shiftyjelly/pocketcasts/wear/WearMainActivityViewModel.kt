@@ -5,12 +5,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import au.com.shiftyjelly.pocketcasts.account.watchsync.WatchSync
 import au.com.shiftyjelly.pocketcasts.account.watchsync.WatchSyncAuthData
+import au.com.shiftyjelly.pocketcasts.models.to.RefreshState
 import au.com.shiftyjelly.pocketcasts.models.type.SignInState
 import au.com.shiftyjelly.pocketcasts.preferences.Settings
-import au.com.shiftyjelly.pocketcasts.repositories.playback.PlaybackManager
 import au.com.shiftyjelly.pocketcasts.repositories.podcast.PodcastManager
 import au.com.shiftyjelly.pocketcasts.repositories.refresh.RefreshPodcastsTask
+import au.com.shiftyjelly.pocketcasts.repositories.subscription.SubscriptionManager
 import au.com.shiftyjelly.pocketcasts.repositories.sync.LoginResult
+import au.com.shiftyjelly.pocketcasts.repositories.sync.SyncManager
 import au.com.shiftyjelly.pocketcasts.repositories.user.UserManager
 import au.com.shiftyjelly.pocketcasts.utils.log.LogBuffer
 import au.com.shiftyjelly.pocketcasts.wear.networking.ConnectivityStateManager
@@ -36,7 +38,6 @@ import timber.log.Timber
 @OptIn(FlowPreview::class)
 @HiltViewModel
 class WearMainActivityViewModel @Inject constructor(
-    private val playbackManager: PlaybackManager,
     private val podcastManager: PodcastManager,
     private val userManager: UserManager,
     private val settings: Settings,
@@ -45,6 +46,8 @@ class WearMainActivityViewModel @Inject constructor(
     private val watchSync: WatchSync,
     private val phoneConnectionMonitor: PhoneConnectionMonitor,
     private val connectivityStateManager: ConnectivityStateManager,
+    private val syncManager: SyncManager,
+    private val subscriptionManager: SubscriptionManager,
 ) : ViewModel() {
 
     data class State(
@@ -52,9 +55,20 @@ class WearMainActivityViewModel @Inject constructor(
         val signInState: SignInState = SignInState.SignedOut,
         val syncState: WatchSyncState = WatchSyncState.Idle,
         val isConnected: Boolean = true,
+        val accountRefreshing: Boolean = false,
+        val accountRefreshFailed: Boolean = false,
+        val dataRefreshState: RefreshState? = null,
     )
 
-    private val _state = MutableStateFlow(State())
+    private val _state = MutableStateFlow(
+        State(
+            signInState = if (syncManager.isLoggedIn()) {
+                SignInState.SignedIn(syncManager.getEmail().orEmpty(), settings.cachedSubscription.value)
+            } else {
+                SignInState.SignedOut
+            },
+        ),
+    )
     val state = _state.asStateFlow()
 
     private var lastRetryTime: Long = 0L
@@ -85,11 +99,17 @@ class WearMainActivityViewModel @Inject constructor(
                 .getSignInState()
                 .asFlow()
                 .collect { signInState ->
-                    if (signInState.isSignedInAsPlusOrPatron) {
+                    if (signInState.isSignedIn) {
                         loginWatchdogJob?.cancel()
                     }
                     _state.update { it.copy(signInState = signInState) }
                 }
+        }
+
+        viewModelScope.launch {
+            settings.refreshStateFlow.collect { refreshState ->
+                _state.update { it.copy(dataRefreshState = refreshState) }
+            }
         }
 
         viewModelScope.launch {
@@ -188,8 +208,8 @@ class WearMainActivityViewModel @Inject constructor(
         loginWatchdogJob = viewModelScope.launch {
             delay(LOGIN_RESOLUTION_TIMEOUT_MS)
             val current = _state.value
-            if (!current.signInState.isSignedInAsPlusOrPatron && current.syncState == WatchSyncState.Success) {
-                LogBuffer.e(TAG, "Login succeeded but subscription was not confirmed in ${LOGIN_RESOLUTION_TIMEOUT_MS / 1000}s; showing retry")
+            if (current.signInState.isSignedOut && current.syncState == WatchSyncState.Success) {
+                LogBuffer.e(TAG, "Login succeeded but sign-in state was not confirmed in ${LOGIN_RESOLUTION_TIMEOUT_MS / 1000}s; showing retry")
                 _state.update {
                     it.copy(
                         syncState = WatchSyncState.Failed(WatchSyncError.LoginFailed(null)),
@@ -206,8 +226,20 @@ class WearMainActivityViewModel @Inject constructor(
         }
     }
 
-    fun signOut() {
-        userManager.signOut(playbackManager, wasInitiatedByUser = false)
+    fun refreshAccount() {
+        if (state.value.accountRefreshing) return
+        _state.update { it.copy(accountRefreshing = true, accountRefreshFailed = false) }
+        viewModelScope.launch {
+            val result = subscriptionManager.fetchFreshSubscriptionResult()
+            _state.update { it.copy(accountRefreshing = false, accountRefreshFailed = result.isFailure) }
+        }
+    }
+
+    fun refreshData() {
+        val current = state.value
+        if (current.signInState.isSignedInAsPlusOrPatron && current.dataRefreshState != RefreshState.Refreshing) {
+            podcastManager.refreshPodcasts("watch - play source")
+        }
     }
 
     fun refreshPodcasts() {

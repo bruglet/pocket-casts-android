@@ -41,7 +41,7 @@ class PhonePlaybackViewModel @Inject constructor(
 ) : ViewModel() {
     private val preferences = context.getSharedPreferences("wear_playback_mode", Context.MODE_PRIVATE)
     private val messages by lazy { Wearable.getMessageClient(context) }
-    private val _phoneMode = MutableStateFlow(preferences.getBoolean("phone_mode", false))
+    private val _phoneMode = MutableStateFlow(preferences.getBoolean("phone_mode", true))
     val phoneMode = _phoneMode.asStateFlow()
 
     private val _state = MutableStateFlow(PhonePlaybackUiState())
