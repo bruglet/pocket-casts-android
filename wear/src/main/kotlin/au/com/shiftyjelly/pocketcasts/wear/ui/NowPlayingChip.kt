@@ -33,6 +33,7 @@ import au.com.shiftyjelly.pocketcasts.ui.extensions.themed
 import au.com.shiftyjelly.pocketcasts.wear.theme.WearAppTheme
 import au.com.shiftyjelly.pocketcasts.wear.ui.component.WatchListChip
 import coil3.compose.rememberAsyncImagePainter
+import coil3.request.ImageRequest
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
@@ -72,14 +73,45 @@ private fun Content(
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
+    NowPlayingChipContent(
+        podcastTitle = podcast?.title,
+        episodeTitle = episode?.title,
+        isPlaying = isPlaying,
+        onClick = onClick,
+        artworkRequest = { width, height ->
+            episode?.let {
+                remember(it.uuid, useEpisodeArtwork, width, height) {
+                    PocketCastsImageRequestFactory(context).themed()
+                        .create(it, useEpisodeArtwork)
+                        .newBuilder()
+                        .size(width, height)
+                        .build()
+                }
+            }
+        },
+    )
+}
+
+@Composable
+internal fun NowPlayingChipContent(
+    podcastTitle: String?,
+    episodeTitle: String?,
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+    artworkRequest: @Composable (width: Int, height: Int) -> ImageRequest?,
+) {
     val resources = LocalResources.current
     val density = LocalDensity.current
+    // The request needs the chip dimensions for Coil to crop the artwork.
+    val width = with(density) { resources.displayMetrics.widthPixels - (ChipDefaults.ChipHorizontalPadding.toPx() * 2).toInt() }
+    val height = with(density) { ChipDefaults.Height.toPx().toInt() }
+    val artwork = artworkRequest(width, height)
 
     WatchListChip(
         title = if (isPlaying) {
             stringResource(LR.string.player_tab_playing_wide)
         } else {
-            podcast?.title ?: stringResource(LR.string.player_tab_playing_wide)
+            podcastTitle ?: stringResource(LR.string.player_tab_playing_wide)
         },
         icon = {
             if (isPlaying) {
@@ -88,36 +120,18 @@ private fun Content(
                 PlayIcon()
             }
         },
-        secondaryLabel = episode?.title,
+        secondaryLabel = episodeTitle,
         colors = ChipDefaults.imageBackgroundChipColors(
-            backgroundImagePainter = if (episode != null) {
-                val imageRequest = remember(episode.uuid, useEpisodeArtwork, density) {
-                    // set the image size or the image crop won't work correctly
-                    val imageWidthPx = with(density) {
-                        resources.displayMetrics.widthPixels - (ChipDefaults.ChipHorizontalPadding.toPx() * 2).toInt()
-                    }
-                    val imageHeightPx = with(density) {
-                        ChipDefaults.Height.toPx().toInt()
-                    }
-                    PocketCastsImageRequestFactory(context).themed()
-                        .create(episode, useEpisodeArtwork)
-                        .newBuilder()
-                        .size(
-                            width = imageWidthPx,
-                            height = imageHeightPx,
-                        )
-                        .build()
-                }
-
+            backgroundImagePainter = if (artwork != null) {
                 rememberAsyncImagePainter(
-                    model = imageRequest,
+                    model = artwork,
                     contentScale = ContentScale.Crop,
                 )
             } else {
                 nothingPainter
             },
             // only want a scrim if there is a episode background
-            backgroundImageScrimBrush = if (episode != null) {
+            backgroundImageScrimBrush = if (artwork != null) {
                 Brush.linearGradient(
                     colors = listOf(
                         MaterialTheme.colors.surface,

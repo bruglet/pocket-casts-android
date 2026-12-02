@@ -46,12 +46,12 @@ fun UpNextScreen(
     when (queueState) {
         null -> { /* Show nothing while loading */ }
 
-        UpNextQueue.State.Empty -> EmptyQueueState()
+        UpNextQueue.State.Empty -> EmptyUpNextContent()
 
         is UpNextQueue.State.Loaded -> {
             val list = (queueState as UpNextQueue.State.Loaded).queue
             if (list.isEmpty()) {
-                EmptyQueueState()
+                EmptyUpNextContent()
             } else {
                 Scaffold(
                     positionIndicator = { PositionIndicator(scalingLazyListState = columnState.state) },
@@ -81,11 +81,11 @@ fun UpNextScreen(
 }
 
 @Composable
-private fun EmptyQueueState() {
+internal fun EmptyUpNextContent(modifier: Modifier = Modifier) {
     Column(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        modifier = modifier.fillMaxSize().padding(horizontal = 16.dp),
     ) {
         Text(
             text = stringResource(LR.string.player_up_next_empty),

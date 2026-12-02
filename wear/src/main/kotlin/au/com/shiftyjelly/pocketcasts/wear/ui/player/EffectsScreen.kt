@@ -52,76 +52,75 @@ fun EffectsScreen(
 ) {
     val columnState = rememberResponsiveColumnState()
 
-    ScreenScaffold(
-        scrollState = columnState,
-        timeText = {}, // Hide default TimeText, using global one
-    ) {
-        val state = viewModel.state.collectAsStateWithLifecycle().value
-        Content(
-            columnState = columnState,
-            state = state,
-            increasePlaybackSpeed = { viewModel.increasePlaybackSpeed() },
-            decreasePlaybackSpeed = { viewModel.decreasePlaybackSpeed() },
-            updateTrimSilence = { viewModel.updateTrimSilence(it) },
-            updateBoostVolume = { viewModel.updateBoostVolume(it) },
-        )
-    }
+    val state = viewModel.state.collectAsStateWithLifecycle().value
+    PlaybackEffectsContent(
+        columnState = columnState,
+        state = state,
+        increasePlaybackSpeed = { viewModel.increasePlaybackSpeed() },
+        decreasePlaybackSpeed = { viewModel.decreasePlaybackSpeed() },
+        updateTrimSilence = { viewModel.updateTrimSilence(it) },
+        updateBoostVolume = { viewModel.updateBoostVolume(it) },
+    )
 }
 
 @Composable
-private fun Content(
+internal fun PlaybackEffectsContent(
     columnState: ScalingLazyColumnState,
     state: EffectsViewModel.State,
     increasePlaybackSpeed: () -> Unit,
     decreasePlaybackSpeed: () -> Unit,
     updateTrimSilence: (TrimMode) -> Unit,
     updateBoostVolume: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    ScalingLazyColumn(
-        columnState = columnState,
-        modifier = Modifier.fillMaxWidth(),
+    ScreenScaffold(
+        scrollState = columnState,
+        timeText = {},
+        modifier = modifier,
     ) {
-        item {
-            ScreenHeaderChip(text = LR.string.effects)
-        }
-        when (state) {
-            EffectsViewModel.State.Loading -> Unit
+        ScalingLazyColumn(columnState = columnState, modifier = Modifier.fillMaxWidth()) {
+            item {
+                ScreenHeaderChip(text = LR.string.effects)
+            }
+            when (state) {
+                EffectsViewModel.State.Loading -> Unit
 
-            is EffectsViewModel.State.Loaded -> {
-                item {
-                    SpeedChip(
-                        state = state,
-                        onPlusClick = { increasePlaybackSpeed() },
-                        onMinusClick = { decreasePlaybackSpeed() },
-                    )
-                }
-                val trimSilence = state.playbackEffects.trimMode != TrimMode.OFF
-                item {
-                    ToggleChip(
-                        label = stringResource(LR.string.player_effects_trim_silence),
-                        checked = trimSilence,
-                        onToggle = { value ->
-                            val newValue = if (value) TrimMode.LOW else TrimMode.OFF
-                            updateTrimSilence(newValue)
-                        },
-                    )
-                }
-                if (trimSilence) {
+                is EffectsViewModel.State.Loaded -> {
                     item {
-                        TrimSilenceSlider(
-                            trimMode = state.playbackEffects.trimMode,
-                            onValueChange = {
-                                updateTrimSilence(TrimMode.values()[it])
+                        SpeedChip(
+                            state = state,
+                            onPlusClick = { increasePlaybackSpeed() },
+                            onMinusClick = { decreasePlaybackSpeed() },
+                        )
+                    }
+                    val trimSilence = state.playbackEffects.trimMode != TrimMode.OFF
+                    item {
+                        ToggleChip(
+                            label = stringResource(LR.string.player_effects_trim_silence),
+                            checked = trimSilence,
+                            onToggle = { value ->
+                                val newValue = if (value) TrimMode.LOW else TrimMode.OFF
+                                updateTrimSilence(newValue)
                             },
                         )
                     }
-                }
-                item {
-                    ToggleChip(
-                        label = stringResource(LR.string.player_effects_volume_boost),
-                        checked = state.playbackEffects.isVolumeBoosted,
-                        onToggle = { updateBoostVolume(it) },
-                    )
+                    if (trimSilence) {
+                        item {
+                            TrimSilenceSlider(
+                                trimMode = state.playbackEffects.trimMode,
+                                onValueChange = {
+                                    updateTrimSilence(TrimMode.values()[it])
+                                },
+                            )
+                        }
+                    }
+                    item {
+                        ToggleChip(
+                            label = stringResource(LR.string.player_effects_volume_boost),
+                            checked = state.playbackEffects.isVolumeBoosted,
+                            onToggle = { updateBoostVolume(it) },
+                        )
+                    }
                 }
             }
         }
@@ -251,7 +250,7 @@ private fun TrimSilenceSlider(
 @Composable
 private fun EffectsScreenDarkPreview() {
     AppTheme(themeType = Theme.ThemeType.DARK) {
-        Content(
+        PlaybackEffectsContent(
             columnState = rememberResponsiveColumnState(),
             state = EffectsViewModel.State.Loaded(
                 playbackEffects = PlaybackEffectsData(

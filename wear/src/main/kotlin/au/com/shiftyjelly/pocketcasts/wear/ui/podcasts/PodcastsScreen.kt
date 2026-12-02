@@ -86,7 +86,12 @@ fun PodcastsScreen(
                 items(items = uiState.items, key = { item -> item.uuid }) { item ->
                     when (item) {
                         is FolderItem.Podcast -> {
-                            PodcastChip(podcast = item, onClick = navigateToPodcast)
+                            PodcastChip(
+                                id = item.uuid,
+                                title = item.title,
+                                tintColor = item.podcast.tintColorForDarkBg,
+                                onClick = { navigateToPodcast(item.uuid) },
+                            )
                         }
 
                         is FolderItem.Folder -> {
@@ -141,24 +146,26 @@ private fun FolderChip(
 }
 
 @Composable
-private fun PodcastChip(
-    podcast: FolderItem.Podcast,
-    onClick: (String) -> Unit,
+internal fun PodcastChip(
+    id: String,
+    title: String,
+    tintColor: Int,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Chip(
-        onClick = { onClick(podcast.uuid) },
+        onClick = onClick,
         colors = ChipDefaults.gradientBackgroundChipColors(
-            startBackgroundColor = Color(podcast.podcast.tintColorForDarkBg).darker(0.5f),
+            startBackgroundColor = Color(tintColor).darker(0.5f),
             endBackgroundColor = MaterialTheme.colors.surface,
         ),
         label = {
-            ChipText(podcast.title)
+            ChipText(title)
         },
         icon = {
             @Suppress("DEPRECATION")
             PodcastImageDeprecated(
-                uuid = podcast.uuid,
+                uuid = id,
                 dropShadow = false,
                 modifier = Modifier.size(32.dp),
             )

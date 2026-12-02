@@ -39,7 +39,7 @@ fun FilesScreen(
         // Show nothing while screen is loading
         userEpisodes == null -> return
 
-        userEpisodes.isEmpty() -> EmptyState()
+        userEpisodes.isEmpty() -> EmptyFilesContent()
 
         else -> {
             ScalingLazyColumn(
@@ -60,11 +60,11 @@ fun FilesScreen(
 }
 
 @Composable
-private fun EmptyState() {
+internal fun EmptyFilesContent(modifier: Modifier = Modifier) {
     Column(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
     ) {
         Text(
             text = stringResource(LR.string.profile_cloud_no_files_uploaded),

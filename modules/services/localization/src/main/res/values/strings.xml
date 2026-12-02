@@ -2399,6 +2399,21 @@
     <string name="log_in_watch_from_phone_instructions_2">The next time you open Pocket Casts on your watch and have a network connection, you will be logged in.</string>
     <string name="log_in_watch_from_phone_instructions_3">If you are having trouble, make sure your phone is running the same version of Pocket Casts as your watch (%s)</string>
 
+    <!-- Wear OS phone playback -->
+    <string name="wear_playback_source">Play Source</string>
+    <string name="wear_phone_library_load_failed">Couldn\'t load this list from the phone</string>
+    <string name="wear_phone_episode_load_failed">Couldn\'t load episode details from the phone</string>
+    <string name="wear_phone_library_no_podcasts">No subscribed podcasts on the phone</string>
+    <string name="wear_phone_library_no_playlists">No playlists on the phone</string>
+    <string name="wear_phone_volume_up">Volume up</string>
+    <string name="wear_phone_volume_down">Volume down</string>
+    <string name="wear_playback_source_selected">Selected</string>
+    <string name="wear_phone_playback_phone">Phone</string>
+    <string name="wear_phone_playback_watch">Watch</string>
+    <string name="wear_phone_playback_disconnected">Phone playback unavailable</string>
+    <string name="wear_phone_playback_requires_plus">Plus or Patron required on phone</string>
+    <string name="wear_phone_playback_command_failed">Phone could not complete the command</string>
+
     <!-- Watch sync status -->
     <string name="watch_sync_syncing">Syncing with phone…</string>
     <string name="watch_sync_success">Logged in from phone!</string>

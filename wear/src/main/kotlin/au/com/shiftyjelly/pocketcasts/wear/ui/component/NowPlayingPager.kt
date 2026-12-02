@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 object NowPlayingPager {
+    const val MENU_INDEX = 0
+    const val UP_NEXT_INDEX = 2
     const val PAGE_COUNT = 3
 }
 
@@ -48,8 +50,8 @@ fun NowPlayingPager(
     val pagerScope = remember(pagerState, page0ColumnState) { NowPlayingPagerScope(pagerState, page0ColumnState) }
 
     val activeScrollState = when (pagerState.currentPage) {
-        0 -> page0ColumnState
-        2 -> page2ColumnState
+        NowPlayingPager.MENU_INDEX -> page0ColumnState
+        NowPlayingPager.UP_NEXT_INDEX -> page2ColumnState
         else -> null
     }
 
@@ -62,7 +64,7 @@ fun NowPlayingPager(
         // swipe to dismiss from the, for example, Now Playing screen, taking the user back to another
         // Now Playing screen.
         val isSwipeToDismissEnabled by remember(allowSwipeToDismiss, pagerState) {
-            snapshotFlow { pagerState.currentPage }.map { allowSwipeToDismiss && it == 0 }
+            snapshotFlow { pagerState.currentPage }.map { allowSwipeToDismiss && it == NowPlayingPager.MENU_INDEX }
         }.collectAsState(initial = false)
 
         PagerScreen(
@@ -74,9 +76,9 @@ fun NowPlayingPager(
             },
         ) { page ->
             when (page) {
-                0 -> firstPageContent(pagerScope)
+                NowPlayingPager.MENU_INDEX -> firstPageContent(pagerScope)
 
-                1 -> Column {
+                NowPlayingScreen.PAGER_INDEX -> Column {
                     val coroutineScope = rememberCoroutineScope()
 
                     NowPlayingScreen(
@@ -105,7 +107,7 @@ fun NowPlayingPager(
                     )
                 }
 
-                2 -> Column {
+                NowPlayingPager.UP_NEXT_INDEX -> Column {
                     UpNextScreen(
                         navigateToEpisode = { episodeUuid ->
                             navController.navigate(EpisodeScreenFlow.navigateRoute(episodeUuid))

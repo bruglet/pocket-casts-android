@@ -33,6 +33,7 @@ fun MarqueeTextMediaDisplay(
     title: String? = null,
     artist: String? = null,
     isPlaybackError: Boolean = false,
+    artistIcon: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         MarqueeText(
@@ -44,6 +45,10 @@ fun MarqueeTextMediaDisplay(
         )
         Row(modifier = Modifier.fillMaxWidth(0.8f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             val textStyle = MaterialTheme.typography.caption3
+            if (artistIcon != null) {
+                artistIcon()
+                Spacer(Modifier.width(4.dp))
+            }
             if (isPlaybackError) {
                 val imageSize = with(LocalDensity.current) {
                     textStyle.fontSize.toDp()

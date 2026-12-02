@@ -27,16 +27,24 @@ fun UpNextOptionsScreen(
     episodeScreenViewModelStoreOwner: ViewModelStoreOwner,
     onComplete: () -> Unit,
 ) {
+    val viewModel = hiltViewModel<EpisodeViewModel>(episodeScreenViewModelStoreOwner)
+    UpNextOptionsScreen(viewModel.upNextOptions, onComplete)
+}
+
+@Composable
+internal fun UpNextOptionsScreen(
+    upNextOptions: List<EpisodeViewModel.UpNextOption>,
+    onComplete: () -> Unit,
+) {
     val columnState = rememberResponsiveColumnState(
         verticalArrangement = Arrangement.spacedBy(0.dp, Alignment.Top),
     )
     ScreenScaffold(
         timeText = {},
     ) {
-        val viewModel = hiltViewModel<EpisodeViewModel>(episodeScreenViewModelStoreOwner)
         Content(
             columnState = columnState,
-            upNextOptions = viewModel.upNextOptions,
+            upNextOptions = upNextOptions,
             onComplete = onComplete,
         )
     }

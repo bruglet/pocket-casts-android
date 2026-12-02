@@ -21,14 +21,15 @@ import au.com.shiftyjelly.pocketcasts.wear.theme.WearAppTheme
 @Composable
 fun DownloadButton(
     tint: Color,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     downloadButtonState: DownloadButtonState,
     modifier: Modifier = Modifier,
 ) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier.clickable(
-            onClick = onClick,
+            enabled = onClick != null,
+            onClick = { onClick?.invoke() },
         ),
     ) {
         when (downloadButtonState) {

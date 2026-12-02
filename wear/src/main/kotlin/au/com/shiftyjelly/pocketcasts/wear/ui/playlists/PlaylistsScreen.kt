@@ -79,14 +79,19 @@ private fun Content(
                     LaunchedEffect(playlist.uuid, refreshArtworkUuids) {
                         refreshArtworkUuids(playlist.uuid)
                     }
-                    PlaylistArtwork(
-                        podcastUuids = artworkUuids.orEmpty(),
-                        artworkSize = 32.dp,
-                        elevation = 0.dp,
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    )
+                    WearPlaylistArtwork(artworkUuids.orEmpty())
                 },
             )
         }
     }
+}
+
+@Composable
+internal fun WearPlaylistArtwork(podcastUuids: List<String>) {
+    PlaylistArtwork(
+        podcastUuids = podcastUuids,
+        artworkSize = 32.dp,
+        elevation = 0.dp,
+        modifier = Modifier.padding(horizontal = 8.dp),
+    )
 }

@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.core.net.toUri
 import au.com.shiftyjelly.pocketcasts.coroutines.di.ApplicationScope
 import com.google.android.gms.wearable.CapabilityClient
-import com.google.android.gms.wearable.CapabilityInfo
+import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.Wearable
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -31,34 +32,40 @@ class PhoneConnectionMonitor @Inject constructor(
     @ApplicationContext private val context: Context,
     @ApplicationScope private val coroutineScope: CoroutineScope,
 ) {
-    private val capabilityInfo = MutableStateFlow<CapabilityInfo?>(null)
+    private val nodes = MutableStateFlow<Set<Node>?>(null)
+    val reachablePhones = nodes.asStateFlow()
 
-    // null means the capability has not been queried yet, so callers can distinguish
-    // "not yet known" from "queried and no phone reachable" and avoid a cold-start flash.
-    val isPhoneConnected: StateFlow<Boolean?> = capabilityInfo
-        .map { info -> info?.nodes?.isNotEmpty() }
+    // null means the capability has not been queried yet.
+    val isPhoneConnected: StateFlow<Boolean?> = reachablePhones
+        .map { it?.isNotEmpty() }
         .stateIn(coroutineScope, SharingStarted.Lazily, null)
 
     private val listener = CapabilityClient.OnCapabilityChangedListener { info ->
-        capabilityInfo.value = info
+        nodes.value = info.nodes
     }
 
     init {
-        coroutineScope.launch {
-            try {
-                capabilityInfo.value = Wearable.getCapabilityClient(context)
-                    .getCapability(CAPABILITY_NAME, CapabilityClient.FILTER_REACHABLE)
-                    .await()
-            } catch (e: Exception) {
-                Timber.e(e, "Failed to query phone capability")
-            }
-        }
-
         Wearable.getCapabilityClient(context).addListener(
             listener,
             "wear://*/$CAPABILITY_NAME".toUri(),
-            CapabilityClient.FILTER_REACHABLE,
+            CapabilityClient.FILTER_LITERAL,
         )
+        refresh()
+    }
+
+    fun refresh() {
+        coroutineScope.launch {
+            val previous = nodes.value
+            try {
+                val capabilityInfo = Wearable.getCapabilityClient(context)
+                    .getCapability(CAPABILITY_NAME, CapabilityClient.FILTER_REACHABLE)
+                    .await()
+                nodes.compareAndSet(previous, capabilityInfo.nodes)
+            } catch (e: Exception) {
+                nodes.compareAndSet(previous, emptySet())
+                Timber.e(e, "Failed to query phone capability")
+            }
+        }
     }
 
     companion object {

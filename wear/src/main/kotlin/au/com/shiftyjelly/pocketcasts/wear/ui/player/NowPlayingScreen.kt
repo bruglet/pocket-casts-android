@@ -1,7 +1,6 @@
 package au.com.shiftyjelly.pocketcasts.wear.ui.player
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.Icon
@@ -31,6 +30,7 @@ import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Scaffold
 import au.com.shiftyjelly.pocketcasts.R
 import au.com.shiftyjelly.pocketcasts.ui.extensions.getThemeColor
+import au.com.shiftyjelly.pocketcasts.ui.theme.Theme
 import au.com.shiftyjelly.pocketcasts.ui.theme.ThemeColor
 import au.com.shiftyjelly.pocketcasts.wear.ui.component.MarqueeTextMediaDisplay
 import au.com.shiftyjelly.pocketcasts.wear.ui.component.horologist.PodcastControlButtonsStyled
@@ -41,6 +41,7 @@ import com.google.android.horologist.audio.ui.volumeRotaryBehavior
 import com.google.android.horologist.media.ui.components.background.ColorBackground
 import com.google.android.horologist.media.ui.components.display.MessageMediaDisplay
 import com.google.android.horologist.media.ui.screens.player.PlayerScreen
+import com.google.android.horologist.media.ui.state.model.TrackPositionUiModel
 import androidx.appcompat.R as AR
 import au.com.shiftyjelly.pocketcasts.images.R as IR
 import au.com.shiftyjelly.pocketcasts.localization.R as LR
@@ -122,7 +123,7 @@ fun NowPlayingScreen(
             controlButtons = {
                 when (state) {
                     is NowPlayingViewModel.State.Loaded -> {
-                        PodcastControlButtonsStyled(
+                        WearPlaybackControls(
                             onPlayButtonClick = {
                                 playerViewModel.onPlayButtonClick(
                                     showStreamingConfirmation = {
@@ -138,16 +139,6 @@ fun NowPlayingScreen(
                             seekBackButtonEnabled = true,
                             onSeekForwardButtonClick = playerViewModel::onSeekForwardButtonClick,
                             seekForwardButtonEnabled = true,
-                            seekBackIcon = ImageVector.vectorResource(IR.drawable.wear_skip_back),
-                            seekForwardIcon = ImageVector.vectorResource(IR.drawable.wear_skip_foreward),
-                            playIcon = ImageVector.vectorResource(IR.drawable.wear_play),
-                            pauseIcon = ImageVector.vectorResource(IR.drawable.wear_pause),
-                            seekIconSize = 35.dp,
-                            seekIconAlign = Alignment.CenterHorizontally,
-                            progressColor = MaterialTheme.colors.onPrimary,
-                            trackColor = MaterialTheme.colors.onPrimary.copy(alpha = 0.2f),
-                            backgroundColor = Color.Transparent,
-                            sidePadding = 12.dp,
                         )
                     }
 
@@ -175,13 +166,11 @@ fun NowPlayingScreen(
             },
             buttons = {
                 if (state is NowPlayingViewModel.State.Loaded) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        NowPlayingSettingsButtons(
-                            volumeUiState = volumeUiState,
-                            onVolumeClick = { navController.navigate(PCVolumeScreen.ROUTE) },
-                            navController = navController,
-                        )
-                    }
+                    NowPlayingSettingsButtons(
+                        volumeUiState = volumeUiState,
+                        onVolumeClick = { navController.navigate(PCVolumeScreen.ROUTE) },
+                        onEffectsClick = { navController.navigate(EffectsScreen.ROUTE) },
+                    )
                 }
             },
             background = {
@@ -192,7 +181,7 @@ fun NowPlayingScreen(
                     NowPlayingViewModel.State.Empty -> Unit
 
                     is NowPlayingViewModel.State.Loaded -> {
-                        PodcastColorBackground(state)
+                        PodcastColorBackground(state.tintColor, state.theme.activeTheme)
                     }
                 }
             },
@@ -210,31 +199,71 @@ fun NowPlayingScreen(
 }
 
 @Composable
-private fun PodcastColorBackground(
-    state: NowPlayingViewModel.State.Loaded,
+internal fun WearPlaybackControls(
+    onPlayButtonClick: () -> Unit,
+    onPauseButtonClick: () -> Unit,
+    playPauseButtonEnabled: Boolean,
+    playing: Boolean,
+    trackPositionUiModel: TrackPositionUiModel,
+    onSeekBackButtonClick: () -> Unit,
+    seekBackButtonEnabled: Boolean,
+    onSeekForwardButtonClick: () -> Unit,
+    seekForwardButtonEnabled: Boolean,
+    modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val tintColor = state.tintColor ?: context.getThemeColor(AR.attr.colorAccent)
-    ColorBackground(
-        color = Color(ThemeColor.podcastIcon02(state.theme.activeTheme, tintColor)),
+    PodcastControlButtonsStyled(
+        onPlayButtonClick = onPlayButtonClick,
+        onPauseButtonClick = onPauseButtonClick,
+        playPauseButtonEnabled = playPauseButtonEnabled,
+        playing = playing,
+        trackPositionUiModel = trackPositionUiModel,
+        onSeekBackButtonClick = onSeekBackButtonClick,
+        seekBackButtonEnabled = seekBackButtonEnabled,
+        onSeekForwardButtonClick = onSeekForwardButtonClick,
+        seekForwardButtonEnabled = seekForwardButtonEnabled,
+        modifier = modifier,
+        seekBackIcon = ImageVector.vectorResource(IR.drawable.wear_skip_back),
+        seekForwardIcon = ImageVector.vectorResource(IR.drawable.wear_skip_foreward),
+        playIcon = ImageVector.vectorResource(IR.drawable.wear_play),
+        pauseIcon = ImageVector.vectorResource(IR.drawable.wear_pause),
+        seekIconSize = 35.dp,
+        seekIconAlign = Alignment.CenterHorizontally,
+        progressColor = MaterialTheme.colors.onPrimary,
+        trackColor = MaterialTheme.colors.onPrimary.copy(alpha = 0.2f),
+        backgroundColor = Color.Transparent,
+        sidePadding = 12.dp,
     )
 }
 
 @Composable
-fun NowPlayingSettingsButtons(
+internal fun PodcastColorBackground(
+    tint: Int?,
+    theme: Theme.ThemeType,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val tintColor = tint ?: context.getThemeColor(AR.attr.colorAccent)
+    ColorBackground(
+        color = Color(ThemeColor.podcastIcon02(theme, tintColor)),
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun NowPlayingSettingsButtons(
     volumeUiState: VolumeUiState,
     onVolumeClick: () -> Unit,
-    navController: NavController,
+    onEffectsClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(
-            onClick = {
-                navController.navigate(EffectsScreen.ROUTE)
-            },
+            onClick = onEffectsClick,
+            enabled = enabled,
         ) {
             Icon(
                 painter = painterResource(IR.drawable.ic_effects_off),
@@ -245,6 +274,7 @@ fun NowPlayingSettingsButtons(
         SetVolumeButtonStyled(
             onVolumeClick = onVolumeClick,
             volumeUiState = volumeUiState,
+            enabled = enabled,
             imageVolumeMute = ImageVector.vectorResource(IR.drawable.wear_volume_mute),
             imageVolume = ImageVector.vectorResource(IR.drawable.wear_volume),
             imageVolumeMax = ImageVector.vectorResource(IR.drawable.wear_volume_max),

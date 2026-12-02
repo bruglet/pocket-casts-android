@@ -20,11 +20,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import au.com.shiftyjelly.pocketcasts.compose.components.PodcastImageDeprecated
-import au.com.shiftyjelly.pocketcasts.models.entity.Podcast
 import au.com.shiftyjelly.pocketcasts.models.entity.PodcastEpisode
 import au.com.shiftyjelly.pocketcasts.ui.theme.Theme
 import au.com.shiftyjelly.pocketcasts.ui.theme.ThemeColor
@@ -73,77 +73,92 @@ private fun Content(
     modifier: Modifier = Modifier,
 ) {
     val podcast = state.podcast ?: return
-    Box(
-        modifier = modifier.fillMaxWidth(),
+    PodcastEpisodeList(
+        id = podcast.uuid,
+        title = podcast.title,
+        author = podcast.author,
+        tintColor = podcast.tintColorForDarkBg,
+        theme = state.theme.activeTheme,
+        columnState = columnState,
+        modifier = modifier,
     ) {
-        PodcastColorBackground(
-            podcast = podcast,
-            theme = state.theme,
-            modifier = Modifier,
-        )
+        items(state.episodes) { episode ->
+            EpisodeChip(
+                episode = episode,
+                useEpisodeArtwork = useEpisodeArtwork,
+                onClick = { onEpisodeTap(episode) },
+                showImage = false,
+            )
+        }
+    }
+}
 
-        ScalingLazyColumn(
-            modifier = Modifier.fillMaxWidth(),
-            columnState = columnState,
-        ) {
-            item { Spacer(Modifier.height(4.dp)) }
-            item {
-                @Suppress("DEPRECATION")
-                PodcastImageDeprecated(
-                    uuid = podcast.uuid,
-                    modifier = Modifier.size(PodcastScreen.podcastImageSize),
-                )
-                Spacer(Modifier.height(4.dp))
-            }
-            item {
-                Column {
-                    Text(
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colors.onPrimary,
-                        text = podcast.title,
-                        style = MaterialTheme.typography.button,
-                    )
-                    Text(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 8.dp),
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colors.onSecondary,
-                        text = podcast.author,
-                        style = MaterialTheme.typography.body2.merge(
-                            TextStyle(
-                                platformStyle = PlatformTextStyle(
-                                    includeFontPadding = false,
-                                ),
-                            ),
+@Composable
+internal fun PodcastEpisodeList(
+    id: String,
+    title: String,
+    author: String?,
+    tintColor: Int,
+    columnState: ScalingLazyColumnState,
+    modifier: Modifier = Modifier,
+    theme: Theme.ThemeType = Theme.ThemeType.DARK,
+    content: ScalingLazyListScope.() -> Unit,
+) {
+    Box(modifier = modifier.fillMaxWidth()) {
+        PodcastColorBackground(tintColor, theme)
+        ScalingLazyColumn(columnState = columnState, modifier = Modifier.fillMaxWidth()) {
+            podcastHeader(id, title, author)
+            content()
+        }
+    }
+}
+
+private fun ScalingLazyListScope.podcastHeader(id: String, title: String, author: String?) {
+    item { Spacer(Modifier.height(4.dp)) }
+    item {
+        @Suppress("DEPRECATION")
+        PodcastImageDeprecated(
+            uuid = id,
+            modifier = Modifier.size(PodcastScreen.podcastImageSize),
+        )
+        Spacer(Modifier.height(4.dp))
+    }
+    item {
+        Column {
+            Text(
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colors.onPrimary,
+                text = title,
+                style = MaterialTheme.typography.button,
+            )
+            Text(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colors.onSecondary,
+                text = author.orEmpty(),
+                style = MaterialTheme.typography.body2.merge(
+                    TextStyle(
+                        platformStyle = PlatformTextStyle(
+                            includeFontPadding = false,
                         ),
-                    )
-                }
-            }
-            items(state.episodes) { episode ->
-                EpisodeChip(
-                    episode = episode,
-                    useEpisodeArtwork = useEpisodeArtwork,
-                    onClick = {
-                        onEpisodeTap(episode)
-                    },
-                    showImage = false,
-                )
-            }
+                    ),
+                ),
+            )
         }
     }
 }
 
 @Composable
 private fun PodcastColorBackground(
-    podcast: Podcast,
-    theme: Theme,
+    tintColor: Int,
+    theme: Theme.ThemeType,
     modifier: Modifier = Modifier,
 ) {
     val localConfig = LocalConfiguration.current
-    val tintColor = podcast.tintColorForDarkBg
-    val color = Color(ThemeColor.podcastIcon02(theme.activeTheme, tintColor))
+    val color = Color(ThemeColor.podcastIcon02(theme, tintColor))
     Box(
         modifier = modifier
             .fillMaxWidth()

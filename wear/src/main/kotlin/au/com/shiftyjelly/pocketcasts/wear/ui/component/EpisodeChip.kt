@@ -87,6 +87,42 @@ private fun Content(
     useUpNextIcon: Boolean = true,
     showImage: Boolean = true,
 ) {
+    val queue = (queueState as? UpNextQueue.State.Loaded)?.queue.orEmpty()
+    EpisodeChipContent(
+        title = episode.title,
+        publishedDate = episode.publishedDate,
+        positionMs = episode.playedUpToMs,
+        durationMs = episode.durationMs,
+        inProgress = episode.isInProgress,
+        downloaded = episode.isDownloaded,
+        muted = episode.isArchived || episode.isFinished,
+        onClick = onClick,
+        modifier = modifier,
+        showUpNextIcon = useUpNextIcon && queue.any { it.uuid == episode.uuid },
+        errorDetails = episode.playErrorDetails,
+        artwork = if (showImage) {
+            { imageModifier -> EpisodeImage(episode, useEpisodeArtwork, imageModifier) }
+        } else {
+            null
+        },
+    )
+}
+
+@Composable
+internal fun EpisodeChipContent(
+    title: String,
+    publishedDate: Date,
+    positionMs: Int,
+    durationMs: Int,
+    inProgress: Boolean,
+    downloaded: Boolean,
+    muted: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showUpNextIcon: Boolean = false,
+    errorDetails: String? = null,
+    artwork: (@Composable (Modifier) -> Unit)? = null,
+) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -97,11 +133,6 @@ private fun Content(
             .fillMaxWidth()
             .padding(vertical = 10.dp),
     ) {
-        val upNextQueue = (queueState as? UpNextQueue.State.Loaded)
-            ?.queue
-            ?: emptyList()
-        val isInUpNextQueue = upNextQueue.any { it.uuid == episode.uuid }
-        val showUpNextIcon = useUpNextIcon && isInUpNextQueue
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.height(IntrinsicSize.Max),
@@ -110,18 +141,13 @@ private fun Content(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                if (showImage) {
-                    EpisodeImage(
-                        episode = episode,
-                        useEpisodeArtwork = useEpisodeArtwork,
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .alphaIfArchivedOrPlayed(episode),
+                if (artwork != null) {
+                    artwork(
+                        Modifier.size(30.dp).clip(RoundedCornerShape(4.dp)).alphaIfMuted(muted),
                     )
                     IconsRow(
                         showUpNextIcon,
-                        episode,
+                        downloaded,
                         Modifier.padding(top = 4.dp),
                     )
                 }
@@ -133,7 +159,7 @@ private fun Content(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = episode.title,
+                    text = title,
                     lineHeight = 16.sp,
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colors.onPrimary,
@@ -146,34 +172,34 @@ private fun Content(
                         ),
                     ),
                     maxLines = 2,
-                    modifier = Modifier.alphaIfArchivedOrPlayed(episode),
+                    modifier = Modifier.alphaIfMuted(muted),
                 )
-                val shortDate = episode.publishedDate.toLocalizedFormatPattern("dd MMM")
+                val shortDate = publishedDate.toLocalizedFormatPattern("dd MMM")
                 val timeLeft = TimeHelper.getTimeLeft(
-                    currentTimeMs = episode.playedUpToMs,
-                    durationMs = episode.durationMs.toLong(),
-                    inProgress = episode.isInProgress,
+                    currentTimeMs = positionMs,
+                    durationMs = durationMs,
+                    inProgress = inProgress,
                     context = LocalContext.current,
                 ).text
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (!showImage) {
+                    if (artwork == null) {
                         IconsRow(
                             showUpNextIcon,
-                            episode,
+                            downloaded,
                             modifier = Modifier
-                                .padding(end = if (showUpNextIcon || episode.isDownloaded) 4.dp else 0.dp),
+                                .padding(end = if (showUpNextIcon || downloaded) 4.dp else 0.dp),
                         )
                     }
                     Text(
                         text = "$shortDate • $timeLeft",
                         color = MaterialTheme.colors.onSecondary,
                         style = MaterialTheme.typography.caption2,
-                        modifier = Modifier.alphaIfArchivedOrPlayed(episode),
+                        modifier = Modifier.alphaIfMuted(muted),
                     )
                 }
-                episode.playErrorDetails?.let {
+                errorDetails?.let {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -201,7 +227,7 @@ private fun Content(
 @Composable
 private fun IconsRow(
     showUpNextIcon: Boolean,
-    episode: BaseEpisode,
+    downloaded: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -217,7 +243,7 @@ private fun IconsRow(
             )
         }
 
-        if (episode.isDownloaded) {
+        if (downloaded) {
             Icon(
                 painter = painterResource(R.drawable.ic_downloaded),
                 contentDescription = stringResource(LR.string.downloaded),
@@ -230,7 +256,7 @@ private fun IconsRow(
 
 private const val ALPHA_ARCHIVED_OR_PLAYED = 0.6f
 
-private fun Modifier.alphaIfArchivedOrPlayed(episode: BaseEpisode) = if (episode.isArchived || episode.isFinished) alpha(ALPHA_ARCHIVED_OR_PLAYED) else this
+private fun Modifier.alphaIfMuted(muted: Boolean) = if (muted) alpha(ALPHA_ARCHIVED_OR_PLAYED) else this
 
 @Preview
 @Composable

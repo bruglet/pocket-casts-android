@@ -18,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -48,11 +50,17 @@ import au.com.shiftyjelly.pocketcasts.wear.ui.episode.EpisodeScreenFlow.episodeG
 import au.com.shiftyjelly.pocketcasts.wear.ui.player.EffectsScreen
 import au.com.shiftyjelly.pocketcasts.wear.ui.player.NowPlayingScreen
 import au.com.shiftyjelly.pocketcasts.wear.ui.player.PCVolumeScreen
+import au.com.shiftyjelly.pocketcasts.wear.ui.player.PhoneNowPlayingScreen
+import au.com.shiftyjelly.pocketcasts.wear.ui.player.PhonePlaybackRoutes
+import au.com.shiftyjelly.pocketcasts.wear.ui.player.PhonePlaybackRoutes.phonePlaybackRoutes
+import au.com.shiftyjelly.pocketcasts.wear.ui.player.PhonePlaybackViewModel
+import au.com.shiftyjelly.pocketcasts.wear.ui.player.PlaybackSourceScreen
 import au.com.shiftyjelly.pocketcasts.wear.ui.player.StreamingConfirmationScreen
 import au.com.shiftyjelly.pocketcasts.wear.ui.playlist.PlaylistScreen
 import au.com.shiftyjelly.pocketcasts.wear.ui.playlists.PlaylistsScreen
 import au.com.shiftyjelly.pocketcasts.wear.ui.podcast.PodcastScreen
 import au.com.shiftyjelly.pocketcasts.wear.ui.podcasts.PodcastsScreen
+import au.com.shiftyjelly.pocketcasts.wear.ui.settings.SettingsScreen
 import au.com.shiftyjelly.pocketcasts.wear.ui.settings.settingsRoutes
 import au.com.shiftyjelly.pocketcasts.wear.ui.starred.StarredScreen
 import com.google.android.horologist.compose.layout.AppScaffold
@@ -64,6 +72,7 @@ import au.com.shiftyjelly.pocketcasts.localization.R as LR
 class MainActivity : ComponentActivity() {
 
     private val viewModel: WearMainActivityViewModel by viewModels()
+    private val playbackSource: PhonePlaybackViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,6 +86,7 @@ class MainActivity : ComponentActivity() {
                     showLoggingInScreen = state.showLoggingInScreen,
                     syncState = state.syncState,
                     isConnected = state.isConnected,
+                    playbackSource = playbackSource,
                     onShowLoginScreen = viewModel::onSignInConfirmationActionHandled,
                     onRetrySync = viewModel::retrySync,
                     onSyncScreenVisible = viewModel::restartSyncIfNeeded,
@@ -88,7 +98,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        viewModel.refreshPodcasts()
+        if (!playbackSource.phoneMode.value) viewModel.refreshPodcasts()
     }
 }
 
@@ -102,6 +112,7 @@ private fun WearApp(
     onRetrySync: () -> Unit,
     onSyncScreenVisible: () -> Unit,
     signOut: () -> Unit,
+    playbackSource: PhonePlaybackViewModel? = null,
 ) {
     val navController = rememberSwipeDismissableNavController()
     val swipeToDismissState = rememberSwipeToDismissBoxState()
@@ -113,6 +124,15 @@ private fun WearApp(
     }
 
     val userCanAccessWatch = signInState.isSignedInAsPlusOrPatron
+    val currentWatchAccess = rememberUpdatedState(userCanAccessWatch)
+    val usePhoneConnection = userCanAccessWatch && playbackSource?.phoneMode?.collectAsStateWithLifecycle()?.value == true
+    val currentPhoneAccess = rememberUpdatedState(usePhoneConnection)
+    if (usePhoneConnection) {
+        LifecycleStartEffect(playbackSource) {
+            playbackSource.startObserving()
+            onStopOrDispose { playbackSource.stopObserving() }
+        }
+    }
 
     val waitingForSignIn = remember { mutableStateOf(false) }
     if (!userCanAccessWatch) {
@@ -126,7 +146,7 @@ private fun WearApp(
 
     AppScaffold(
         timeText = {
-            TimeTextWithConnectivity(isConnected = isConnected)
+            TimeTextWithConnectivity(isConnected = isConnected || usePhoneConnection)
         },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -146,22 +166,60 @@ private fun WearApp(
                 composable(
                     route = WatchListScreen.ROUTE,
                 ) {
-                    NowPlayingPager(
-                        allowSwipeToDismiss = false,
-                        navController = navController,
-                        swipeToDismissState = swipeToDismissState,
-                    ) {
-                        val scope = rememberCoroutineScope()
-                        WatchListScreen(
-                            columnState = columnState,
-                            navigateToRoute = navController::navigate,
-                            toNowPlaying = {
-                                scope.launch {
-                                    pagerState.animateScrollToPage(NowPlayingScreen.PAGER_INDEX)
-                                }
-                            },
+                    if (!currentWatchAccess.value) return@composable
+                    checkNotNull(playbackSource)
+                    val phoneMode by playbackSource.phoneMode.collectAsStateWithLifecycle()
+                    val openSourcePicker = { navController.navigate(PlaybackSourceScreen.ROUTE) }
+                    if (phoneMode) {
+                        PhoneNowPlayingScreen(
+                            viewModel = playbackSource,
+                            openLibrary = { library, id -> navController.navigate(PhonePlaybackRoutes.library(library, id)) },
+                            openEpisode = { navController.navigate(PhonePlaybackRoutes.episode(it)) },
+                            openEffects = { navController.navigate(PhonePlaybackRoutes.EFFECTS) },
+                            openVolume = { navController.navigate(PhonePlaybackRoutes.VOLUME) },
+                            openSourcePicker = openSourcePicker,
+                            openSettings = { navController.navigate(SettingsScreen.ROUTE) },
                         )
+                    } else {
+                        NowPlayingPager(
+                            allowSwipeToDismiss = false,
+                            navController = navController,
+                            swipeToDismissState = swipeToDismissState,
+                        ) {
+                            val scope = rememberCoroutineScope()
+                            WatchListScreen(
+                                columnState = columnState,
+                                navigateToRoute = navController::navigate,
+                                openSourcePicker = openSourcePicker,
+                                toNowPlaying = {
+                                    scope.launch {
+                                        pagerState.animateScrollToPage(NowPlayingScreen.PAGER_INDEX)
+                                    }
+                                },
+                            )
+                        }
                     }
+                }
+
+                if (playbackSource != null) phonePlaybackRoutes(navController, playbackSource, currentPhoneAccess)
+
+                composable(PlaybackSourceScreen.ROUTE) {
+                    if (!currentWatchAccess.value) return@composable
+                    checkNotNull(playbackSource)
+                    val phoneMode by playbackSource.phoneMode.collectAsStateWithLifecycle()
+                    PlaybackSourceScreen(
+                        phoneMode = phoneMode,
+                        onSelect = { selectedPhone ->
+                            if (selectedPhone == phoneMode) {
+                                navController.popBackStack()
+                            } else {
+                                playbackSource.selectPhoneMode(selectedPhone)
+                                navController.navigate(WatchListScreen.ROUTE) {
+                                    popUpTo(WatchListScreen.ROUTE) { inclusive = true }
+                                }
+                            }
+                        },
+                    )
                 }
 
                 composable(

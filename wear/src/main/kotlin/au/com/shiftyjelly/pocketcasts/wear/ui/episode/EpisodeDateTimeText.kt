@@ -9,23 +9,30 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import au.com.shiftyjelly.pocketcasts.localization.helper.TimeHelper
-import au.com.shiftyjelly.pocketcasts.models.entity.BaseEpisode
 import au.com.shiftyjelly.pocketcasts.utils.Util
 import au.com.shiftyjelly.pocketcasts.utils.extensions.toLocalizedFormatPattern
 import au.com.shiftyjelly.pocketcasts.wear.theme.WearAppTheme
+import java.util.Date
 
 @Composable
-fun EpisodeDateTimeText(episode: BaseEpisode, modifier: Modifier = Modifier) {
+internal fun EpisodeDateTimeText(
+    publishedDate: Date,
+    positionMs: Int,
+    durationMs: Int,
+    inProgress: Boolean,
+    sizeInBytes: Long,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
-    val shortDate = episode.publishedDate.toLocalizedFormatPattern("dd MMM")
+    val shortDate = publishedDate.toLocalizedFormatPattern("dd MMM")
     val timeLeft = TimeHelper.getTimeLeft(
-        currentTimeMs = episode.playedUpToMs,
-        durationMs = episode.durationMs.toLong(),
-        inProgress = episode.isInProgress,
+        currentTimeMs = positionMs,
+        durationMs = durationMs.toLong(),
+        inProgress = inProgress,
         context = context,
     ).text
     val downloadSize = Util.formattedBytes(
-        bytes = episode.sizeInBytes,
+        bytes = sizeInBytes,
         context = context,
     )
     LayoutContent(
