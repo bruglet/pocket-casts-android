@@ -16,6 +16,7 @@ android {
 dependencies {
     ksp(libs.dagger.hilt.compiler)
     ksp(libs.hilt.compiler)
+    ksp(libs.moshi.kotlin.codegen)
 
     api(libs.dagger.hilt.android)
 
@@ -33,6 +34,7 @@ dependencies {
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.config)
     implementation(libs.lifecycle.process)
+    implementation(libs.moshi)
     implementation(libs.play.wearable)
     implementation(libs.timber)
 
